@@ -1,0 +1,82 @@
+{
+ "unigram": {
+  "dev": 6.2454,
+  "test": 6.2079
+ },
+ "bigram table": {
+  "dev": 4.9558,
+  "test": 4.9305
+ },
+ "trigram table": {
+  "dev": 4.8027,
+  "test": 4.7808
+ },
+ "4-gram table": {
+  "dev": 4.7974,
+  "test": 4.7725
+ },
+ "hand": {
+  "dev": 4.8413,
+  "test": 4.8243
+ },
+ "random": {
+  "dev": 4.3287,
+  "test": 4.3126
+ },
+ "hand_lr1e-3": {
+  "dev": 4.494,
+  "test": 4.4754
+ },
+ "hand_lr3e-4": {
+  "dev": 4.5855,
+  "test": 4.5648
+ },
+ "tokens": {
+  "dev": 4.4001,
+  "test": 4.3785
+ },
+ "shuffled": {
+  "dev": 4.9322,
+  "test": 4.9047
+ },
+ "random_lr2e-3": {
+  "dev": 4.8074,
+  "test": 4.781
+ },
+ "random_lr3e-4": {
+  "dev": 4.3357,
+  "test": 4.3181
+ },
+ "hand_big100_lr1e-3": {
+  "dev": 4.4684,
+  "test": 4.4481
+ },
+ "wide_hand_1": {
+  "dev": 4.2987,
+  "test": 4.2851
+ },
+ "wide_hand_2": {
+  "dev": 4.3016,
+  "test": 4.2833
+ },
+ "wide_random_1": {
+  "dev": 4.3613,
+  "test": 4.3424
+ },
+ "wide_random_2": {
+  "dev": 4.4074,
+  "test": 4.389
+ },
+ "wide_random_lr3e-4": {
+  "dev": 4.3229,
+  "test": 4.3058
+ },
+ "wide_random_lr3e-4_seed2": {
+  "dev": 4.3244,
+  "test": 4.3052
+ },
+ "wide_random_lr3e-4_seed3": {
+  "dev": 4.3169,
+  "test": 4.3
+ }
+}

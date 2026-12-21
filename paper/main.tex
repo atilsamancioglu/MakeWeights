@@ -1,0 +1,634 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[skip=6pt]{caption}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+
+% Put the reserved Zenodo DOI between the braces, e.g. 10.5281/zenodo.12345678, and it appears in "Code and data".
+\def\zenododoi{10.5281/zenodo.25479929}
+
+\title{Writing a Small Language Model's Weights by Counting Saves Training Steps, Not Data}
+\author{At{\i}l Samanc{\i}o\u{g}lu}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Can the weights of a language model be written down instead of learned? We test two routes. The first, sampling weights
+that have the right statistics, fails: moving the weights of Qwen3.5-4B to random places within each matrix keeps
+every histogram identical, yet raises the loss from 2.96 to 14.21 nats per token, worse than guessing uniformly, and a
+shuffle that also preserves all singular values does no better. The second route works up to a point. We write all
+weights of an ordinary three-layer transformer (20.8 million parameters) from corpus counts and closed-form solves,
+with no gradient through the network. Untrained, it beats a bigram table, and with one or two million tokens of text it
+also beats smoothed trigram and 4-gram tables. We then use the written weights as a starting point for normal training
+and race them against a random start. On 7.4 million tokens the written start alone is overtaken. Almost all of its
+neurons are closed and receive no gradient. Placing untrained, open heads and neurons beside the written circuits
+repairs this: the model reaches intermediate losses with about half the training and finishes slightly ahead
+(4.284 against 4.304 nats). This is a saving of training steps, not of data. When counting and training are
+limited to the same one million tokens, the random start wins clearly (4.85 against 5.03). Counting one half of a two
+million token corpus and training on the other half closes about a third of the gap, so memorisation is part of the
+cause but not all of it. Starts built from corpus statistics should therefore be judged with the text held fixed and with
+enough training for the baseline to use it.
+\end{abstract}
+
+\section{Introduction}
+
+Large language models have recently been shown to read and write the weights of small networks directly, without
+gradient descent \citep{takehi2026sparks,mehta2026interpretable}. This raises an old question in a new form. If we know
+the architecture, the statistics of trained weights and the statistics of text, how much of a language model can be
+written down rather than learned, and what is the written part worth?
+
+We separate three things that are easy to confuse. The \emph{statistics of weights} (their histogram, scale and
+spectrum) could in principle be copied from open models. The \emph{statistics of text} (how often words follow each
+other) could be turned into weights by construction. And a written model could be valuable not as a finished model but
+as a \emph{starting point} for training. We test each in turn, on one laptop, with these findings:
+\begin{itemize}
+  \item \textbf{Weight statistics are not enough.} In a 4-billion-parameter model, rearranging weights inside each matrix
+  destroys the model completely, even when both the histogram and all singular values are preserved
+  (Section~\ref{sec:shuffle}).
+  \item \textbf{Text statistics give an n-gram-level model.} A standard transformer whose weights come only from counts and
+  closed-form solves lands between a bigram and a trigram table on 7.4 million tokens and beats all our n-gram tables on
+  one and two million (Section~\ref{sec:write}).
+  \item \textbf{A written start speeds up training if it is given room to learn.} Written circuits are nearly all closed to the
+  gradient. With open capacity beside them, the written start keeps its lead to the end of our budget
+  (Section~\ref{sec:race}).
+  \item \textbf{The gain is in steps, not in data.} With equal and limited text, a random start ends ahead in every setting we
+  tried, and splitting the text between counting and training only narrows the gap (Section~\ref{sec:data}).
+\end{itemize}
+
+The last point is the main message. A start computed from a corpus has already read all of it, while a model in training
+has at first seen only a small part. An early lead therefore shows speed. Whether text is saved only shows when text is
+limited and training runs long enough to use it.
+
+\section{Related work}
+
+\paragraph{Writing weights.} RASP and Tracr turn programs into transformer weights
+\citep{weiss2021thinking,lindner2023tracr}. Takehi et al.\ report that frontier language models can write small
+networks and repair larger ones by direct weight edits \citep{takehi2026sparks}, and Mehta et al.\ let an agent program
+compact, interpretable transformers without backpropagation \citep{mehta2026interpretable}. These works target
+algorithmic tasks, classification or edits of trained models, not next-word prediction from scratch.
+
+\paragraph{Corpus statistics inside language models.} Transformers can represent n-gram models exactly under hard or
+sparse attention \citep{svete2024transformers}, trained models pass through n-gram-like stages
+\citep{belrose2024neural,nguyen2024understanding}, and weights early in training have closed-form expressions in terms
+of corpus statistics such as the bigram mapping \citep{im2026how}. Bigram knowledge and an induction mechanism for
+copying from the context emerge at different speeds in small transformers \citep{bietti2023birth,olsson2022context}. The
+link between embeddings and factorised co-occurrence counts goes back to word2vec \citep{levy2014neural}. Counts have also
+been used to regularise neural language models \citep{yang2019using}, as a fixed component whose residual is learned
+\citep{li2022residual}, and as frozen n-gram tables that feed a network \citep{magnusson2026count}. Closest to our
+setting, Kim has a language model write a compiler that turns 31.8 billion tokens into frozen sparse tables, on top of
+which a randomly initialised transformer is trained \citep{kim2026language}; as its limitations section notes, the baseline
+is matched in parameters and compute but not in data. We differ in two ways: the counts become the ordinary, trainable weights
+of a standard transformer, and we match the text available to both sides.
+
+\paragraph{Starting points.} Better starts can come from the structure of trained attention layers
+\citep{trockman2023mimetic}, from subsets of larger models \citep{xu2023initializing}, or from function-preserving
+widening of a smaller model \citep{chen2015net2net}, which our open capacity resembles. Warm starts can also hurt: networks
+initialised from a solution on part of the data often generalise worse than networks started at random
+\citep{ash2020warm}, networks can lose the ability to learn \citep{lyle2023understanding,dohare2024loss}, and
+solutions that represent lower-order n-grams are near-stationary points of the loss in a simplified in-context setting
+\citep{varre2025learning}. Our small-data results are consistent with these observations.
+
+\section{Statistics of weights are not enough}
+\label{sec:shuffle}
+
+\paragraph{Setup.} Trained weight matrices look almost random: a bell-shaped histogram with a moderately heavy tail, plus a
+low-rank part \citep{thamm2022random,staats2024small,samancioglu2026gaussian}. If that description were sufficient, one could
+sample a working model. We test this on Qwen3.5-4B \citep{qwen35} by rearranging the stored 16-bit values of all 272 weight matrices in
+its 32 layers (3.57 billion weights, attention and MLP) and measuring the loss on 8,192 held-out tokens of FineWeb-Edu text
+\citep{penedo2024fineweb}. A shuffle moves values only within a matrix, so each histogram stays identical, value for value.
+Before running the test we wrote down the expectation that shuffling all layers would be no better than a unigram model.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/shuffle.pdf}
+\caption{Loss of Qwen3.5-4B after its weights are moved to other places in the same matrix. Dashed lines: a model that
+knows only word frequencies (unigram) and one that knows nothing (uniform). Relabelling hidden neurons moves 99.9\% of the
+MLP entries consistently and changes nothing, so the damage comes from broken correspondence, not from movement itself.}
+\label{fig:shuffle}
+\end{figure}
+
+\paragraph{Result.} Figure~\ref{fig:shuffle} shows the outcome. Shuffling all layers gives 14.21 nats (14.15 with a second
+seed), far above the unigram model (7.76) and above uniform guessing (12.42). Permuting whole rows and
+columns, which preserves the histogram and every singular value, gives 14.36. Fresh Gaussian values with matched mean and
+variance give 14.31. Shuffling a single layer of 32 raises perplexity from 19 to 93, and shuffling only 3\% of all entries
+raises it to 62. The positive control behaves as it should: relabelling the hidden neurons of every MLP, which moves the
+same entries but keeps their connections consistent, leaves the loss at 2.957.
+
+The knowledge of the model is thus in which weight connects what, not in the statistics of the weights. Similar sensitivity to
+shuffling within layers has been reported for image classifiers early in training \citep{frankle2020early}.
+Copying the distributions of open models cannot produce a language model, so we turn to statistics of text.
+
+\section{Writing the weights from counts}
+\label{sec:write}
+
+\subsection{Model and text}
+
+The model is an ordinary pre-norm transformer: 3 blocks, width 512, 8 heads of size 64, 2,048 SwiGLU neurons per block
+\citep{shazeer2020glu}, RMSNorm \citep{zhang2019root}, a learned score per head for each token distance, separate
+embedding and output matrices, and an output bias. It has 20.8 million parameters and a context of 96 tokens. The written and
+the trained models are instances of the same class.
+
+The text is FineWeb-Edu \citep{penedo2024fineweb}, tokenised with the Qwen tokenizer and reduced to the 7,999 most frequent
+tokens plus one ``any other token'', which accounts for 12.7\% of the text and is predicted like any other class. Losses are
+therefore comparable within this paper only. There are 7.41 million training tokens. Development and test sets
+contain 2,000 windows each (192,000 predictions), taken from documents that were never counted or trained on. Design choices used
+the development set; the test set was used only for the reported tables.
+
+\subsection{Construction}
+
+The idea is that all parts of the network write into shared coordinates. We reserve 448 of the 512 channels of the
+residual stream as \emph{output coordinates}: a vector written there is multiplied by the output matrix and becomes a
+change in word scores. Each component then adds what is still missing. The other 64 channels hold a constant, a
+word-rarity value, and 31-dimensional random codes for the identity of the current and the previous token.
+
+\begin{itemize}
+  \item \textbf{Embedding and output matrix.} We factorise the smoothed bigram table into rank 448 so that
+  $\log p(y\mid x)\approx E_x\cdot U_y+b_y$ after normalisation, using a randomised singular value decomposition
+  \citep{halko2011finding} followed by two rounds of alternating weighted least squares.
+  \item \textbf{Attention.} Where a head looks is set by hand: a fixed number of tokens back, or recent informative words with a
+  decay over distance. What the heads of a block pass on is found by one joint linear solve per block that removes the
+  average remaining error.
+  \item \textbf{Word-pair neurons.} Each of 4,096 neurons in blocks 1 and 3 fires on one pair of consecutive words and adds
+  the difference between the trigram counts and the current prediction for that pair.
+  \item \textbf{Copying.} An induction head \citep{olsson2022context} in block 2 finds the latest earlier copy of the current
+  word and fetches the word that followed it. Each of 2,048 neurons then raises the score of one fetched word by an amount
+  set from counts.
+  \item \textbf{Normalisation.} A large constant channel keeps RMSNorm almost linear, so that blocks read the residual stream as it
+  was written.
+\end{itemize}
+
+The targets are next-word probabilities computed from counts: a Kneser-Ney trigram \citep{kneser1995improved,chen1996empirical},
+mixed with fixed shares for words already seen in the window and for words that followed earlier copies of the current word.
+
+\paragraph{What ``written'' means here.} No gradient is propagated through the network and no optimiser is used. But several
+solves use the prediction error of the partly built model against the count-based targets, a few step sizes are chosen on
+windows of training text, and the bigram factorisation alternates twice. The procedure is closer to layer-by-layer statistical
+fitting than to a person typing in numbers. Writing the weights takes about a minute on a laptop. Repeating it reproduces the
+loss to more than four decimals, although not every bit of every weight, because GPU arithmetic is not deterministic.
+
+\subsection{The untrained model}
+
+\begin{table}[t]
+\centering
+\caption{Loss (nats per token) as the model is written, for three amounts of counted text. Every row of the upper part adds
+one component to the row above. All values are on the first 500 development windows, which is the subset used while building.}
+\label{tab:stages}
+\begin{tabular}{lccc}
+\toprule
+ & 1M tokens & 2M tokens & 7.4M tokens \\
+\midrule
+embedding and output matrix & 5.198 & 5.086 & 4.929 \\
++ block 1 attention & 5.183 & 5.068 & 4.913 \\
++ block 1 word-pair neurons & 5.153 & 5.034 & 4.867 \\
++ block 2 attention & 5.148 & 5.028 & 4.859 \\
++ block 2 copy neurons & 5.131 & 5.013 & 4.842 \\
++ block 3 attention & 5.132 & 5.014 & 4.842 \\
++ block 3 word-pair neurons & 5.126 & 5.007 & 4.832 \\
++ output matrix solved once more & 5.125 & 5.006 & 4.832 \\
+\midrule
+bigram table & 5.218 & 5.105 & 4.943 \\
+trigram table & 5.165 & 5.024 & 4.786 \\
+4-gram table & 5.169 & 5.026 & 4.782 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Test loss of the untrained written model against smoothed n-gram tables built from the same text.}
+\label{tab:untrained}
+\begin{tabular}{lcccc}
+\toprule
+text counted & bigram & trigram & 4-gram & written transformer \\
+\midrule
+1M tokens & 5.207 & 5.161 & 5.166 & \textbf{5.121} \\
+2M tokens & 5.088 & 5.011 & 5.014 & \textbf{4.995} \\
+7.4M tokens & 4.931 & 4.781 & \textbf{4.773} & 4.830 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tables~\ref{tab:stages} and~\ref{tab:untrained} show that most components help, the word-pair neurons of block 1 most of all. The third attention layer and the final
+output solve contribute next to nothing. With little text the written transformer beats every n-gram table, presumably because the low-rank embedding shares evidence
+between words and the copy circuit uses the context. With more text the trigram table pulls ahead: it stores every observed
+triple, while the network has neurons for only 4,096 word pairs. The same architecture trained from a random start
+reaches 4.31, so the written model covers only a part of what training finds.
+
+\section{Written weights as a starting point}
+\label{sec:race}
+
+\paragraph{Setup.} We train with AdamW \citep{loshchilov2019decoupled} (weight decay 0.1 on matrices, gradient clipping at 1), 32
+windows of 96 tokens per step, 200 warm-up steps and a cosine schedule, for 5,000 steps or 15.4 million tokens, about two
+passes over the corpus. Runs with the same seed see the same batches. We keep the checkpoint with the best development loss,
+for all starts alike. Before training, the gain that the construction stores in the normalisation layers is moved into the
+matrices that read them. This does not change the function but is needed for stable training.
+
+\paragraph{The written circuits alone are overtaken.} Figure~\ref{fig:races}a shows the same-size race. The written model starts
+at 4.85, a level that the random start needs about 3.5 million tokens to reach, but it is passed after about 8 million tokens and ends
+at 4.448 on the test set against 4.313 (Table~\ref{tab:full}). Writing only the embedding and output matrices ends in
+between. Using the same written values in random places gives the worst result of all, 4.905, which repeats the
+lesson of Section~\ref{sec:shuffle} for training: the values help only where they belong.
+
+\paragraph{A likely reason: the neurons are closed.} A written neuron waits for one specific word pair or word and is silent otherwise. We
+measured the share of neuron activations at which the gate is open enough to pass a gradient (SiLU slope above
+0.01 in magnitude). In the written model with constant 400 this is 0.0\%, 0.7\% and 0.0\% in the three blocks, and 5,000 training steps barely change it
+(0.0\%, 1.1\%, 0.1\%). In the model trained from a random start it is 97.5\%, 97.6\% and 97.6\%. About half of the written
+heads (14 of 24) likewise attend to practically one position. The written circuits leave gradient descent little to work with.
+This is consistent with the stall but does not prove that it is the only cause.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/races.pdf}
+\caption{Development loss during training from random and written starts. (a) Same size, 20.8M parameters, full text. (b) Twice
+the heads and neurons, full text; in the written model the added half starts untrained. (c) Counting and training share the same
+1M tokens. (d) Everyone has the same 2M tokens; the solid blue model is written from one half and trained on the other. Thin
+lines are further seeds. The vertical axis is cut at the top, where the random start begins near 9.}
+\label{fig:races}
+\end{figure}
+
+\paragraph{Open capacity repairs it.} We double the number of heads and neurons (33.4 million parameters). The written circuits occupy the
+first half. The new half has random input weights, so it is open from the first step, and zero output weights, so the
+model still starts as exactly the same function. We also reduce the constant channel from 400 to 100, so that the new units
+see the text signal four times more strongly; this leaves the written model almost unchanged (4.830 against 4.824 on the test set). The competitor is
+a random start of the same doubled size, for which we tried two learning rates and report both.
+
+\begin{table}[t]
+\centering
+\caption{Full-text race: 7.4M tokens of text, 15.4M tokens of training. Where several seeds were run, each is listed.}
+\label{tab:full}
+\begin{tabular}{llcl}
+\toprule
+start & size & learning rate & test loss \\
+\midrule
+random & 20.8M & $10^{-3}$ & 4.313 \\
+random & 20.8M & $3\cdot10^{-4}$ & 4.318 \\
+random & 20.8M & $2\cdot10^{-3}$ & 4.781 \\
+written, constant 400 & 20.8M & $10^{-3}$ & 4.475 \\
+written, constant 400 & 20.8M & $3\cdot10^{-4}$ & 4.565 \\
+written, constant 100 & 20.8M & $10^{-3}$ & 4.448 \\
+written embedding and output only & 20.8M & $10^{-3}$ & 4.379 \\
+written values in random places & 20.8M & $10^{-3}$ & 4.905 \\
+\midrule
+random & 33.4M & $10^{-3}$ & 4.342, 4.389 \\
+random & 33.4M & $3\cdot10^{-4}$ & 4.306, 4.305, 4.300 \\
+written + open capacity & 33.4M & $10^{-3}$ & \textbf{4.285, 4.283} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Now the written start stays ahead to the end of the budget (Figure~\ref{fig:races}b, Table~\ref{tab:full}): 4.284 against
+4.304 for the best random setting, averaged over seeds. The difference of 0.020 is small, about 2\% in perplexity, but
+every written run is better than every random run, and it exceeds the uncertainty from the choice of test windows ($\pm$0.006).
+The larger effect is speed. The written start reaches a development loss of 4.6 after about 2.9 million training tokens where the
+random start needs 6.2, 4.5 after 4.2 against 7.9, and 4.35 after 9.2 against 12.6.
+The extra size does little on its own: the random start gains less than 0.01 from it. The written start gains 0.16.
+The benefit comes from written circuits and open capacity together.
+
+The lead shrinks throughout training, so we cannot say what would happen at a much larger budget.
+
+\section{Steps or data?}
+\label{sec:data}
+
+The written start in Section~\ref{sec:race} was computed from counts over the entire corpus, while a training run reads it step by
+step. Its lead could mean that it needs less data, or only that counting reads the data faster than gradient descent. To
+separate the two we limit the text.
+
+\paragraph{One million tokens for everything.} Counts, solves and training now use the same first one million tokens. Both starts have
+the doubled size and get the same four settings (two learning rates, with and without dropout of 0.2 on block outputs) for 2,000 steps, or six passes.
+The vocabulary, common to both sides, was chosen on the full corpus.
+
+\begin{table}[t]
+\centering
+\caption{One million tokens for both counting and training. Test loss at the best development checkpoint; in brackets the step of that
+checkpoint. Random starts were still improving at the last step.}
+\label{tab:small}
+\begin{tabular}{llcc}
+\toprule
+dropout & learning rate & random start & written start \\
+\midrule
+0 & $10^{-3}$ & 4.875 (2000) & 5.114 (100) \\
+0 & $3\cdot10^{-4}$ & \textbf{4.845} (2000) & 5.098 (700) \\
+0.2 & $10^{-3}$ & 4.897 (2000) & 5.030 (1100) \\
+0.2 & $3\cdot10^{-4}$ & 4.866 (2000) & 5.031 (1100) \\
+0.2 & $3\cdot10^{-4}$, second seed & 4.866 (2000) & 5.039 (1200) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The random start wins in every setting (Table~\ref{tab:small}, Figure~\ref{fig:races}c). The written start leads for the first
+800 steps or so, stops improving after about 1,100, and then gets worse. Writing only the embedding and output matrices is
+worse still and never gets below the trigram table (best development loss 5.198 against 5.181).
+
+The losses on the training text suggest why. Before any training, the written model has a loss of 4.35 on the text it
+was counted from and 5.14 on unseen text. After training, its best checkpoint knows the training text better than that of the random start
+(3.77 against 4.06) and unseen text worse (5.03 against 4.85 on the test set). The counts have already memorised the text, and training on the same
+text has little new to teach.
+
+\paragraph{Counting one half, training on the other.} If memorisation is the cause, separating the two should help. We take two
+million tokens, count only the first half (A) and train only on the second (B), which is as new to the written model as any other
+text (loss 5.17 on B, 5.14 on the development set). The random start trains on both halves, so all sides have the same two million tokens. Training lasts 3,000 steps.
+
+\begin{table}[t]
+\centering
+\caption{The same two million tokens (halves A and B) for every row, except that the n-gram and untrained rows use no training. All trained
+models have 33.4M parameters and learning rate $3\cdot10^{-4}$. Both dropout settings were tried for the first two rows, and the
+better one is shown with two seeds.}
+\label{tab:split}
+\begin{tabular}{lcccl}
+\toprule
+model & counted & trained on & dropout & test loss \\
+\midrule
+random start & -- & A + B & 0 & \textbf{4.586, 4.584} \\
+written start, split & A & B & 0.2 & 4.699, 4.696 \\
+written start, partly split & A & A + B & 0.2 & 4.688 \\
+written start, no split & A + B & A + B & 0.2 & 4.744 \\
+\midrule
+written, untrained & A + B & -- & -- & 4.995 \\
+trigram table & A + B & -- & -- & 5.011 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Splitting helps, but not enough (Table~\ref{tab:split}, Figure~\ref{fig:races}d). Compared with counting and training on the same text, it
+closes about a third of the gap to the random start. The split start reaches a development loss of 5.0 in about 270 steps, where the
+random start needs 800, and leads until roughly step 1,600. It then flattens out while the random start keeps improving. Training the
+written start on both halves does not close the gap either, so the remaining difference is not simply that it trains on less text.
+
+Memorisation is therefore part of the cause and not all of it. A plausible candidate for the rest is that the written circuits hold
+the model near an n-gram-like solution that is hard to leave, in line with the near-stationary points described by
+\citet{varre2025learning} and the generalisation gap of warm starts \citep{ash2020warm}. We have not tested this.
+
+\section{Discussion}
+
+\paragraph{What the results say.} Counting a corpus is a very fast way of reading it. One pass of counting and a minute of linear algebra
+put a transformer where gradient descent needs millions of tokens of training to arrive. Given open capacity, that head start
+survives about two passes of training over a larger corpus. But counting extracts only shallow
+regularities, and it extracts them from the same text that training would use. When text is the scarce
+resource, the head start turns into a handicap.
+
+\paragraph{A recommendation.} Methods that build weights, tables or embeddings from corpus statistics are attractive because they cost
+few gradient steps. We suggest stating how much text was counted, letting the baseline train on all of it, and reporting the result both at a short
+budget and when the baseline has stopped improving. In our experiments a short budget favours the written start at every corpus size, and limited
+text with longer training favours the random start.
+
+\paragraph{Limitations.} The models are small (20 to 33 million parameters), the vocabulary is reduced, the context is short and there is one corpus in one
+language. Nothing here shows what happens at scale. Most main comparisons rest on two or three seeds and the control runs on one, as the tables show. Learning
+rates were tried on a coarse grid, and the doubled written start was run at only one rate on the full text. Schedules were short: in
+the small-data runs the random starts were still improving at the end, so their final advantage is, if anything, understated.
+The construction is one of many possible, and a better one might train better. Open capacity was added after we saw the first race fail; it was not planned in advance. The
+shuffle test used one model and 8,192 tokens. Our literature search was targeted rather than systematic, and the field of writing weights
+directly is moving quickly, so this should not be read as a claim of priority.
+
+\section{Conclusion}
+
+A language model cannot be drawn from the distribution of another model's weights. It can be written from counts of text, up to
+the level of an n-gram model, inside a completely ordinary transformer. As a starting point, such a model saves
+training steps when text is plentiful and the network has room to learn. It does not save text: at equal and limited data, starting from
+nothing was better.
+
+\section*{Code and data}
+The code, the tokenised corpus, the training curves and every result file behind the tables and figures are archived with this paper on
+Zenodo\ifx\zenododoi\empty\else\ (\href{https://doi.org/\zenododoi}{doi:\zenododoi})\fi; the code is also on
+GitHub at \url{https://github.com/atilsamancioglu/MakeWeights}. The text comes from FineWeb-Edu, released
+under the ODC-By licence.
+
+\section*{Acknowledgements}
+Experiments, code, literature search and drafting were carried out with the help of an AI coding assistant (Claude). The author is
+responsible for the content.
+
+\begin{thebibliography}{99}\small
+
+\bibitem[Ash and Adams(2020)]{ash2020warm}
+J.~T. Ash and R.~P. Adams.
+\newblock On warm-starting neural network training.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2020. arXiv:1910.08475.
+
+\bibitem[Belrose et~al.(2024)]{belrose2024neural}
+N. Belrose, Q. Pope, L. Quirke, A. Mallen, and X. Fern.
+\newblock Neural networks learn statistics of increasing complexity.
+\newblock arXiv:2402.04362, 2024.
+
+\bibitem[Bietti et~al.(2023)]{bietti2023birth}
+A. Bietti, V. Cabannes, D. Bouchacourt, H. Jegou, and L. Bottou.
+\newblock Birth of a transformer: A memory viewpoint.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2023. arXiv:2306.00802.
+
+\bibitem[Chen and Goodman(1996)]{chen1996empirical}
+S.~F. Chen and J. Goodman.
+\newblock An empirical study of smoothing techniques for language modeling.
+\newblock In \emph{Proceedings of ACL}, pages 310--318, 1996.
+
+\bibitem[Chen et~al.(2015)]{chen2015net2net}
+T. Chen, I. Goodfellow, and J. Shlens.
+\newblock {Net2Net}: Accelerating learning via knowledge transfer.
+\newblock arXiv:1511.05641, 2015.
+
+\bibitem[Dohare et~al.(2024)]{dohare2024loss}
+S. Dohare, J.~F. Hernandez-Garcia, Q. Lan, P. Rahman, A.~R. Mahmood, and R.~S. Sutton.
+\newblock Loss of plasticity in deep continual learning.
+\newblock \emph{Nature}, 632:768--774, 2024.
+
+\bibitem[Frankle et~al.(2020)]{frankle2020early}
+J. Frankle, D.~J. Schwab, and A.~S. Morcos.
+\newblock The early phase of neural network training.
+\newblock In \emph{Proceedings of ICLR}, 2020. arXiv:2002.10365.
+
+\bibitem[Halko et~al.(2011)]{halko2011finding}
+N. Halko, P.~G. Martinsson, and J.~A. Tropp.
+\newblock Finding structure with randomness: Probabilistic algorithms for constructing approximate matrix decompositions.
+\newblock \emph{SIAM Review}, 53(2):217--288, 2011.
+
+\bibitem[Im et~al.(2026)]{im2026how}
+S. Im, C. Oh, Z. Fang, and S. Li.
+\newblock How do transformers learn to associate tokens: Gradient leading terms bring mechanistic interpretability.
+\newblock In \emph{Proceedings of ICLR}, 2026. arXiv:2601.19208.
+
+\bibitem[Kim(2026)]{kim2026language}
+Y. Kim.
+\newblock A language model architecture whose initial weights an {LLM} can write as code.
+\newblock Preprints.org, 2026. \href{https://doi.org/10.20944/preprints202611.3172.v1}{doi:10.20944/preprints202611.3172.v1}.
+
+\bibitem[Kneser and Ney(1995)]{kneser1995improved}
+R. Kneser and H. Ney.
+\newblock Improved backing-off for m-gram language modeling.
+\newblock In \emph{Proceedings of ICASSP}, volume~1, pages 181--184, 1995.
+
+\bibitem[Levy and Goldberg(2014)]{levy2014neural}
+O. Levy and Y. Goldberg.
+\newblock Neural word embedding as implicit matrix factorization.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2014.
+
+\bibitem[Li et~al.(2022)]{li2022residual}
+H. Li, D. Cai, J. Xu, and T. Watanabe.
+\newblock Residual learning of neural text generation with n-gram language model.
+\newblock In \emph{Findings of EMNLP}, 2022.
+
+\bibitem[Lindner et~al.(2023)]{lindner2023tracr}
+D. Lindner, J. Kram{\'a}r, S. Farquhar, M. Rahtz, T. McGrath, and V. Mikulik.
+\newblock Tracr: Compiled transformers as a laboratory for interpretability.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2023. arXiv:2301.05062.
+
+\bibitem[Loshchilov and Hutter(2019)]{loshchilov2019decoupled}
+I. Loshchilov and F. Hutter.
+\newblock Decoupled weight decay regularization.
+\newblock In \emph{Proceedings of ICLR}, 2019. arXiv:1711.05101.
+
+\bibitem[Lyle et~al.(2023)]{lyle2023understanding}
+C. Lyle, Z. Zheng, E. Nikishin, B. Avila~Pires, R. Pascanu, and W. Dabney.
+\newblock Understanding plasticity in neural networks.
+\newblock In \emph{Proceedings of ICML}, 2023. arXiv:2303.01486.
+
+\bibitem[Magnusson et~al.(2026)]{magnusson2026count}
+I. Magnusson, N.~A. Smith, and P.~W. Koh.
+\newblock The {COUNT}: Counting n-grams unlocks scaling on host memory and training-free adaptation.
+\newblock arXiv:2610.20456, 2026.
+
+\bibitem[Mehta et~al.(2026)]{mehta2026interpretable}
+Y. Mehta, C. Singh, W. Xu, R.~J. Antonello, A. Flinker, N. Mesgarani, M.~F. Bonner, N. Jojic, and J. Gao.
+\newblock Interpretable weight-space programming builds transparent transformers and brain encoding models.
+\newblock arXiv:2611.18114, 2026.
+
+\bibitem[Nguyen(2024)]{nguyen2024understanding}
+T. Nguyen.
+\newblock Understanding transformers via n-gram statistics.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2024. arXiv:2407.12034.
+
+\bibitem[Olsson et~al.(2022)]{olsson2022context}
+C. Olsson, N. Elhage, N. Nanda, N. Joseph, et~al.
+\newblock In-context learning and induction heads.
+\newblock arXiv:2209.11895, 2022.
+
+\bibitem[Penedo et~al.(2024)]{penedo2024fineweb}
+G. Penedo, H. Kydl{\'i}{\v{c}}ek, L. Ben~allal, A. Lozhkov, M. Mitchell, C. Raffel, L. Von~Werra, and T. Wolf.
+\newblock The {FineWeb} datasets: Decanting the web for the finest text data at scale.
+\newblock arXiv:2406.17557, 2024.
+
+\bibitem[{Qwen Team}(2026)]{qwen35}
+{Qwen Team}.
+\newblock {Qwen3.5-4B} model card.
+\newblock \url{https://huggingface.co/Qwen/Qwen3.5-4B}, 2026.
+
+\bibitem[Samanc{\i}o\u{g}lu(2026)]{samancioglu2026gaussian}
+A. Samanc{\i}o\u{g}lu.
+\newblock Almost {Gaussian}, not random: What twelve billion weights of two open language models do and do not follow.
+\newblock Zenodo preprint, 2026. \href{https://doi.org/10.5281/zenodo.25478825}{doi:10.5281/zenodo.25478825}.
+
+\bibitem[Shazeer(2020)]{shazeer2020glu}
+N. Shazeer.
+\newblock {GLU} variants improve transformer.
+\newblock arXiv:2002.05202, 2020.
+
+\bibitem[Staats et~al.(2024)]{staats2024small}
+M. Staats, M. Thamm, and B. Rosenow.
+\newblock Small singular values matter: A random matrix analysis of transformer models.
+\newblock arXiv:2410.17770, 2024.
+
+\bibitem[Svete and Cotterell(2024)]{svete2024transformers}
+A. Svete and R. Cotterell.
+\newblock Transformers can represent n-gram language models.
+\newblock arXiv:2404.14994, 2024.
+
+\bibitem[Takehi et~al.(2026)]{takehi2026sparks}
+R. Takehi, J. Teoh, A. Zhang, and O. Khattab.
+\newblock Sparks of weight-space programming: {LLMs} can natively read \& write neural network weights.
+\newblock Blog post, \url{https://rikiyat.github.io/blog/weight-space-programming/}, 2026.
+
+\bibitem[Thamm et~al.(2022)]{thamm2022random}
+M. Thamm, M. Staats, and B. Rosenow.
+\newblock Random matrix analysis of deep neural network weight matrices.
+\newblock \emph{Physical Review E}, 106:054124, 2022.
+
+\bibitem[Trockman and Kolter(2023)]{trockman2023mimetic}
+A. Trockman and J.~Z. Kolter.
+\newblock Mimetic initialization of self-attention layers.
+\newblock arXiv:2305.09828, 2023.
+
+\bibitem[Varre et~al.(2025)]{varre2025learning}
+A. Varre, G. Y{\"u}ce, and N. Flammarion.
+\newblock Learning in-context n-grams with transformers: Sub-n-grams are near-stationary points.
+\newblock In \emph{Proceedings of ICML}, 2025. arXiv:2508.12837.
+
+\bibitem[Weiss et~al.(2021)]{weiss2021thinking}
+G. Weiss, Y. Goldberg, and E. Yahav.
+\newblock Thinking like transformers.
+\newblock In \emph{Proceedings of ICML}, 2021. arXiv:2106.06981.
+
+\bibitem[Xu et~al.(2023)]{xu2023initializing}
+Z. Xu, Y. Chen, K. Vishniakov, Y. Yin, Z. Shen, T. Darrell, L. Liu, and Z. Liu.
+\newblock Initializing models with larger ones.
+\newblock arXiv:2311.18823, 2023.
+
+\bibitem[Yang et~al.(2019)]{yang2019using}
+Y. Yang, J.-P. Wang, and D. Downey.
+\newblock Using large corpus n-gram statistics to improve recurrent neural language models.
+\newblock In \emph{Proceedings of NAACL-HLT}, pages 3268--3273, 2019.
+
+\bibitem[Zhang and Sennrich(2019)]{zhang2019root}
+B. Zhang and R. Sennrich.
+\newblock Root mean square layer normalization.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2019. arXiv:1910.07467.
+
+\end{thebibliography}
+
+\clearpage
+\appendix
+
+\section{Reproduction details}
+
+Table~\ref{tab:settings} lists the settings and Table~\ref{tab:shuffle} all conditions of the shuffle test.
+
+\begin{table}[h]
+\centering\small
+\caption{Settings of the construction and of training.}
+\label{tab:settings}
+\begin{tabular}{p{0.27\linewidth}p{0.66\linewidth}}
+\toprule
+residual channels & 448 output coordinates, 1 constant, 1 rarity, 31 current-token code, 31 previous-token code \\
+block 1 heads & 1 carries the previous token's code; 3 look one token back; 1 looks two back; 3 average recent words (decay 30 tokens) \\
+block 2 heads & 1 induction, 1 clears the previous-token code; 2 look one back; 2 average with decay 100 and 2 with decay 8 \\
+block 3 heads & 1 restores and 1 clears the previous-token code; 2 look two back; 1 looks three back; 3 average with decay 30 \\
+neurons & 2,048 word pairs (block 1), 2,048 copied words (block 2), 2,048 word pairs (block 3) \\
+targets & Kneser-Ney trigram (discount 0.9), 0.15 for words that followed earlier copies, 0.08 for words in the window \\
+windows used in solves & 1,200 training windows, the last 15\% of them only for choosing step sizes; 6,000 windows for copy strengths \\
+n-gram baselines & interpolated Kneser-Ney; discount 0.8 (bigram) and 0.9 (trigram, 4-gram), chosen on development text \\
+training & AdamW, weight decay 0.1 on matrices, clipping at 1.0, batch 32 $\times$ 96 tokens, 200 warm-up steps, cosine decay to 5\% \\
+hardware & one Apple M2 Max laptop with 32 GB of memory \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{All conditions of the shuffle test on Qwen3.5-4B (8,192 predicted tokens). Unless stated otherwise, the operation is applied within each
+matrix of the 32 layers.}
+\label{tab:shuffle}
+\begin{tabular}{@{}lcc@{\hskip 1.2em}lcc@{}}
+\toprule
+condition & loss & perplexity & condition & loss & perplexity \\
+\midrule
+original & 2.957 & 19.2 & all layers & 14.206 & $1.48\cdot10^6$ \\
+original, repeated at the end & 2.957 & 19.2 & all layers, second seed & 14.145 & $1.39\cdot10^6$ \\
+neurons relabelled & 2.957 & 19.2 & rows and columns permuted & 14.357 & $1.72\cdot10^6$ \\
+1 layer & 4.536 & 93.3 & matched Gaussian & 14.307 & $1.64\cdot10^6$ \\
+2 layers & 6.552 & 701 & 1\% of entries & 3.147 & 23.3 \\
+4 layers & 7.557 & 1,915 & 3\% of entries & 4.120 & 61.5 \\
+8 layers & 9.981 & $2.16\cdot10^4$ & 10\% of entries & 10.239 & $2.80\cdot10^4$ \\
+16 layers & 13.950 & $1.14\cdot10^6$ & 30\% of entries & 14.124 & $1.36\cdot10^6$ \\
+MLP matrices only & 11.290 & $8.00\cdot10^4$ & embedding only & 14.466 & $1.92\cdot10^6$ \\
+attention matrices only & 14.353 & $1.71\cdot10^6$ & layers and embedding & 14.644 & $2.29\cdot10^6$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

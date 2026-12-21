@@ -1,0 +1,194 @@
+{
+ "model": "Qwen/Qwen3.5-4B",
+ "chunks": 64,
+ "predicted_tokens": 8192,
+ "matrices": {
+  "mlp": 96,
+  "attention": 176
+ },
+ "weights": {
+  "blocks": 3569876992,
+  "embedding": 635699200
+ },
+ "layer_order": [
+  2,
+  11,
+  25,
+  21,
+  10,
+  4,
+  29,
+  16,
+  23,
+  6,
+  18,
+  26,
+  3,
+  30,
+  8,
+  0,
+  19,
+  12,
+  20,
+  13,
+  7,
+  5,
+  17,
+  14,
+  27,
+  22,
+  9,
+  28,
+  24,
+  1,
+  15,
+  31
+ ],
+ "baselines": {
+  "uniform": 12.422473515976991,
+  "unigram": 7.7574645413256675
+ },
+ "unigram_tokens": 791660,
+ "results": {
+  "base": {
+   "nll": 2.9568531811237335,
+   "ppl": 19.2373399823467,
+   "changed": 0.0,
+   "text": " Paris.\nA. True\nB. False\nAnswer",
+   "seconds": 54
+  },
+  "neuron_relabel": {
+   "nll": 2.9570885002613068,
+   "ppl": 19.24186742927711,
+   "changed": 0.9990323910006771,
+   "text": " Paris.\nA. True\nB. False\nAnswer",
+   "seconds": 90
+  },
+  "shuffle_1_layers": {
+   "nll": 4.536141991615295,
+   "ppl": 93.33003658888012,
+   "changed": 0.9991234476595373,
+   "text": " Paris.\nThe capital of France is Paris.\nThe",
+   "seconds": 62
+  },
+  "shuffle_2_layers": {
+   "nll": 6.552286505699158,
+   "ppl": 700.8448288604927,
+   "changed": 0.9991343234785603,
+   "text": " the only place where the Roman language is spoken, the only",
+   "seconds": 66
+  },
+  "shuffle_4_layers": {
+   "nll": 7.557188153266907,
+   "ppl": 1914.4547845421714,
+   "changed": 0.9991379736593456,
+   "text": " the machine of the continued, etcun system. The system",
+   "seconds": 75
+  },
+  "shuffle_8_layers": {
+   "nll": 9.980673789978027,
+   "ppl": 21604.86478795023,
+   "changed": 0.9991379747529263,
+   "text": " the,\n\n..\n this the the, (",
+   "seconds": 88
+  },
+  "shuffle_16_layers": {
+   "nll": 13.950376629829407,
+   "ppl": 1144383.5089386734,
+   "changed": 0.9991370548488604,
+   "text": "кл \\\"алеazol�บ่าย osv дреuntutastonSplashعر",
+   "seconds": 109
+  },
+  "shuffle_mlp_all": {
+   "nll": 11.289970755577087,
+   "ppl": 80015.10878022615,
+   "changed": 0.9991347979616236,
+   "text": "ersená-iv�\nstraench为国家 -ig",
+   "seconds": 129
+  },
+  "shuffle_attention_all": {
+   "nll": 14.353383183479309,
+   "ppl": 1712360.1533032684,
+   "changed": 0.9991495876534486,
+   "text": "ботаhtonتي尖heim不堪гал破諦难得haupt制品厂",
+   "seconds": 92
+  },
+  "shuffle_all_layers": {
+   "nll": 14.206302046775818,
+   "ppl": 1478150.2704086066,
+   "changed": 0.9991406303335171,
+   "text": "ubbhardt聆 participaron postosedomlangsove戒билاناتzend",
+   "seconds": 156
+  },
+  "shuffle_all_layers_seed2": {
+   "nll": 14.14469563961029,
+   "ppl": 1389835.0647460038,
+   "changed": 0.9991396863233992,
+   "text": "edigлинuinuininsta undert通常为мага tenden adapt天下2",
+   "seconds": 158
+  },
+  "rowcol_permute_all_layers": {
+   "nll": 14.357235789299011,
+   "ppl": 1718969.9262446607,
+   "changed": 0.9991401801779505,
+   "text": "atk manh Prestonesslerstenspersonal升ductonlyزةillenumbu",
+   "seconds": 120
+  },
+  "gaussian_all_layers": {
+   "nll": 14.307220578193665,
+   "ppl": 1635109.901657611,
+   "changed": 0.999123935920759,
+   "text": "业ault甚诸adersjemiateienz怎麼樣ommelLENust",
+   "seconds": 106
+  },
+  "shuffle_1%_of_entries": {
+   "nll": 3.1466534435749054,
+   "ppl": 23.25809965386038,
+   "changed": 0.009992263061146953,
+   "text": " Paris.\nThe capital of France is Paris.\nThe",
+   "seconds": 110
+  },
+  "shuffle_3%_of_entries": {
+   "nll": 4.119573533535004,
+   "ppl": 61.53299490919836,
+   "changed": 0.02997604966216158,
+   "text": " Paris.\nThe capital of France is Paris.\nThe",
+   "seconds": 113
+  },
+  "shuffle_10%_of_entries": {
+   "nll": 10.239404201507568,
+   "ppl": 27984.44786649307,
+   "changed": 0.09990756538649946,
+   "text": "urifunction from:ier-reOofof\ni",
+   "seconds": 115
+  },
+  "shuffle_30%_of_entries": {
+   "nll": 14.124413847923279,
+   "ppl": 1361930.6517650974,
+   "changed": 0.2997480819081399,
+   "text": "报到volveimini πληSpaceretr Borrướ sobres(Card nouveuestos",
+   "seconds": 130
+  },
+  "shuffle_embedding_only": {
+   "nll": 14.465520739555359,
+   "ppl": 1915560.3323666106,
+   "changed": 0.999129761371416,
+   "text": " 블록체인 Généralalemekan甲基 ак 가벼emergency的天空归纳 Constitu PLAN",
+   "seconds": 91
+  },
+  "shuffle_everything": {
+   "nll": 14.644403338432312,
+   "ppl": 2290780.9381732345,
+   "changed": 0.9991381245197994,
+   "text": "陆续 Problem blinds elk ApiController\tgbc Insert ngừa Construct grouнета(account",
+   "seconds": 213
+  },
+  "base_again": {
+   "nll": 2.9568531811237335,
+   "ppl": 19.2373399823467,
+   "changed": 0.0,
+   "text": " Paris.\nA. True\nB. False\nAnswer",
+   "seconds": 67
+  }
+ }
+}

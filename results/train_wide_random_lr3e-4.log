@@ -1,0 +1,17 @@
+wide_random_lr3e-4 {'step': 0, 'tokens': 0, 'dev': 9.084228129069011, 'seconds': 3}
+wide_random_lr3e-4 {'step': 25, 'tokens': 76800, 'dev': 7.673269938151042, 'seconds': 12}
+wide_random_lr3e-4 {'step': 50, 'tokens': 153600, 'dev': 6.942776631673177, 'seconds': 21}
+wide_random_lr3e-4 {'step': 100, 'tokens': 307200, 'dev': 5.9853042704264325, 'seconds': 38}
+wide_random_lr3e-4 {'step': 200, 'tokens': 614400, 'dev': 5.475186462402344, 'seconds': 71}
+wide_random_lr3e-4 {'step': 300, 'tokens': 921600, 'dev': 5.295246887207031, 'seconds': 103}
+wide_random_lr3e-4 {'step': 500, 'tokens': 1536000, 'dev': 5.123819488525391, 'seconds': 165}
+wide_random_lr3e-4 {'step': 750, 'tokens': 2304000, 'dev': 5.001225494384766, 'seconds': 241}
+wide_random_lr3e-4 {'step': 1000, 'tokens': 3072000, 'dev': 4.894760121663412, 'seconds': 318}
+wide_random_lr3e-4 {'step': 1500, 'tokens': 4608000, 'dev': 4.734791178385417, 'seconds': 469}
+wide_random_lr3e-4 {'step': 2000, 'tokens': 6144000, 'dev': 4.605136861165365, 'seconds': 620}
+wide_random_lr3e-4 {'step': 2500, 'tokens': 7680000, 'dev': 4.512726796468099, 'seconds': 772}
+wide_random_lr3e-4 {'step': 3000, 'tokens': 9216000, 'dev': 4.443140401204427, 'seconds': 888}
+wide_random_lr3e-4 {'step': 3500, 'tokens': 10752000, 'dev': 4.390980834960938, 'seconds': 971}
+wide_random_lr3e-4 {'step': 4000, 'tokens': 12288000, 'dev': 4.35606851196289, 'seconds': 1053}
+wide_random_lr3e-4 {'step': 4500, 'tokens': 13824000, 'dev': 4.333285654703776, 'seconds': 1136}
+wide_random_lr3e-4 {'step': 5000, 'tokens': 15360000, 'dev': 4.322879282633464, 'seconds': 1218}

@@ -1,0 +1,12 @@
+# model checkpoints (4.6 GB) and the factorisation cache are rebuilt by the scripts
+results/*.pt
+data/factor*.pt
+# upload packages and notes, made by paper/build.sh
+paper/dist/
+paper/submission.md
+# local
+.venv/
+.idea/
+.claude/
+__pycache__/
+.DS_Store

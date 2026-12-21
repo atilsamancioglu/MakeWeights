@@ -1,0 +1,25 @@
+W1219 15:30:08.992000 93185 torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+Loading weights:   0%|          | 0/723 [00:00<?, ?it/s]Loading weights: 100%|██████████| 723/723 [00:00<00:00, 7328.38it/s]
+{'model': 'Qwen/Qwen3.5-4B', 'chunks': 64, 'predicted_tokens': 8192, 'matrices': {'mlp': 96, 'attention': 176}, 'weights': {'blocks': 3569876992, 'embedding': 635699200}, 'baselines': {'uniform': 12.422473515976991, 'unigram': 7.7574645413256675}, 'unigram_tokens': 791660, 'results': {}}
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+base                         nll   2.957  ppl         19.2  changed 0.000  54s  ' Paris.\nA. True\nB. False\nAnswer'
+neuron_relabel               nll   2.957  ppl         19.2  changed 0.999  90s  ' Paris.\nA. True\nB. False\nAnswer'
+shuffle_1_layers             nll   4.536  ppl         93.3  changed 0.999  62s  ' Paris.\nThe capital of France is Paris.\nThe'
+shuffle_2_layers             nll   6.552  ppl        700.8  changed 0.999  66s  ' the only place where the Roman language is spoken, the only'
+shuffle_4_layers             nll   7.557  ppl       1914.5  changed 0.999  75s  ' the machine of the continued, etcun system. The system'
+shuffle_8_layers             nll   9.981  ppl      21604.9  changed 0.999  88s  ' the,\n\n..\n this the the, ('
+shuffle_16_layers            nll  13.950  ppl    1144383.5  changed 0.999  109s  'кл \\"алеazol�บ่าย osv дреuntutastonSplashعر'
+shuffle_mlp_all              nll  11.290  ppl      80015.1  changed 0.999  129s  'ersená-iv�\nstraench为国家 -ig'
+shuffle_attention_all        nll  14.353  ppl    1712360.2  changed 0.999  92s  'ботаhtonتي尖heim不堪гал破諦难得haupt制品厂'
+shuffle_all_layers           nll  14.206  ppl    1478150.3  changed 0.999  156s  'ubbhardt聆 participaron postosedomlangsove戒билاناتzend'
+shuffle_all_layers_seed2     nll  14.145  ppl    1389835.1  changed 0.999  158s  'edigлинuinuininsta undert通常为мага tenden adapt天下2'
+rowcol_permute_all_layers    nll  14.357  ppl    1718969.9  changed 0.999  120s  'atk manh Prestonesslerstenspersonal升ductonlyزةillenumbu'
+gaussian_all_layers          nll  14.307  ppl    1635109.9  changed 0.999  106s  '业ault甚诸adersjemiateienz怎麼樣ommelLENust'
+shuffle_1%_of_entries        nll   3.147  ppl         23.3  changed 0.010  110s  ' Paris.\nThe capital of France is Paris.\nThe'
+shuffle_3%_of_entries        nll   4.120  ppl         61.5  changed 0.030  113s  ' Paris.\nThe capital of France is Paris.\nThe'
+shuffle_10%_of_entries       nll  10.239  ppl      27984.4  changed 0.100  115s  'urifunction from:ier-reOofof\ni'
+shuffle_30%_of_entries       nll  14.124  ppl    1361930.7  changed 0.300  130s  '报到volveimini πληSpaceretr Borrướ sobres(Card nouveuestos'
+shuffle_embedding_only       nll  14.466  ppl    1915560.3  changed 0.999  91s  ' 블록체인 Généralalemekan甲基 ак 가벼emergency的天空归纳 Constitu PLAN'
+shuffle_everything           nll  14.644  ppl    2290780.9  changed 0.999  213s  '陆续 Problem blinds elk ApiController\tgbc Insert ngừa Construct grouнета(account'
+base_again                   nll   2.957  ppl         19.2  changed 0.000  67s  ' Paris.\nA. True\nB. False\nAnswer'
